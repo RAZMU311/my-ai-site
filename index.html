@@ -118,15 +118,23 @@
 
     /* נתונים חיים */
     #live-data {
-      min-height: 180px;
-      display: grid;
-      place-items: center;
+      min-height: 240px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
       text-align: center;
       padding: 24px;
       color: var(--muted);
-      border: 2px dashed var(--border);
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: var(--radius);
     }
+    #live-data a { color: var(--muted); }
+    .rate { font-size: clamp(2rem, 8vw, 3rem); font-weight: 800; color: var(--accent); }
+    #rate-status.error { color: #b91c1c; font-weight: 600; }
+    #rate-status:empty { display: none; }
 
     @media (max-width: 600px) {
       section { padding: 48px 16px; }
@@ -218,8 +226,16 @@
     <!-- 4. רכיב נתונים חי -->
     <section aria-labelledby="data-title">
       <div class="container">
-        <h2 id="data-title">נתונים בזמן אמת</h2>
-        <div id="live-data" aria-live="polite">כאן יוצגו נתונים חיים בקרוב.</div>
+        <h2 id="data-title">שער הדולר</h2>
+        <div id="live-data">
+          <p id="rate-status" role="status">טוען את השער…</p>
+          <div id="rate-result" hidden>
+            <p class="rate"><bdi>$1 = ₪<span id="rate-value"></span></bdi></p>
+            <p id="rate-updated"></p>
+          </div>
+          <button id="rate-refresh" class="btn btn-outline" type="button">רענון</button>
+          <small><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></small>
+        </div>
       </div>
     </section>
   </main>
@@ -317,6 +333,46 @@
       // עדכון כשהרשימה משתנה בלשונית אחרת
       window.addEventListener('storage', render);
       render();
+    })();
+
+    // שער הדולר לשקל
+    (() => {
+      const URL_RATES = 'https://open.er-api.com/v6/latest/USD';
+      const status = document.getElementById('rate-status');
+      const result = document.getElementById('rate-result');
+      const value = document.getElementById('rate-value');
+      const updated = document.getElementById('rate-updated');
+      const button = document.getElementById('rate-refresh');
+
+      async function loadRate() {
+        button.disabled = true;
+        result.hidden = true;
+        status.classList.remove('error');
+        status.textContent = 'טוען את השער…';
+        try {
+          const response = await fetch(URL_RATES, { signal: AbortSignal.timeout(10000) });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          const rate = data?.rates?.ILS;
+          if (!Number.isFinite(rate)) throw new Error('Missing ILS rate');
+
+          value.textContent = rate.toFixed(3);
+          updated.textContent = Number.isFinite(data.time_last_update_unix)
+            ? `עודכן במקור: ${new Date(data.time_last_update_unix * 1000).toLocaleString('he-IL')}`
+            : '';
+          result.hidden = false;
+          status.textContent = '';
+        } catch (error) {
+          console.warn(error);
+          status.classList.add('error');
+          status.textContent = 'לא הצלחנו לטעון את השער. נסו לרענן.';
+        } finally {
+          button.disabled = false;
+        }
+      }
+
+      button.addEventListener('click', loadRate);
+      loadRate();
     })();
   </script>
 </body>
